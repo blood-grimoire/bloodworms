@@ -1,0 +1,116 @@
+namespace bloodworms
+
+// Bloodworms — tiny jailed checkers, written in Blood, of the blood-grimoire house.
+// This binary is the worm: one small Stdio-only process that validates registry
+// rows and reports verdicts. It declares no Fs, Env or Net service, so the
+// compiler proves a worm cannot read files, wander off, or phone home — it can
+// only chew what it is fed on stdin and report back on stdout.
+//
+// The host (see bloodworms.py) spawns many worms, shards the rows between them,
+// and aggregates their verdicts — plus the cross-row checks (duplicate names)
+// that no single worm can see. Worms nibble; the host thinks.
+//
+// Row format (one per line):  name,url,status
+//   status must be one of: verified, pending, flagged
+// Input lines may be prefixed "<global-line>\t" by the host; the worm echoes
+// that number in its verdict. Without a prefix it counts from 1.
+//
+// Output per row: "ROW <n> OK" or "ROW <n> BAD <reason>"
+//   reasons: fields, empty_name, scheme, space_in_url, status
+// Exit: 0 when every row in the shard is OK, 1 when any is BAD.
+
+priv fn comma_count(s: str) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == 44 { n = n + 1 }
+        i = i + 1
+    }
+    n
+}
+
+priv fn field_at(s: str, idx: u64) -> str {
+    // idx-th comma-separated field (0-based); caller guarantees the commas exist.
+    let start: u64 = 0
+    let seen: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == 44 {
+            if seen == idx { return s[start..i].clone() }
+            seen = seen + 1
+            start = i + 1
+        }
+        i = i + 1
+    }
+    s[start..s.len()].clone()
+}
+
+pub fn validate_row(row: str) -> str {
+    if comma_count(row) != 2 { return "fields" }
+    let name = field_at(row, 0)
+    let url = field_at(row, 1)
+    let status = field_at(row, 2)
+    if name.len() == 0 { return "empty_name" }
+    if !url.starts_with("https://") { return "scheme" }
+    if url.contains(" ") { return "space_in_url" }
+    if status != "verified" && status != "pending" && status != "flagged" { return "status" }
+    ""
+}
+
+pub fn run_shard(input: str) -> str {
+    let lines = input.lines()
+    let out = ""
+    let bad: u64 = 0
+    let i: u64 = 0
+    while i < lines.len() {
+        let raw = lines[i]
+        if raw.len() > 0 {
+            let n = i + 1
+            let row = raw.clone()
+            let tab = raw.find("\t") ?? raw.len()
+            if tab < raw.len() {
+                n = std.text.parse_u64(raw[0..tab]) ?? (i + 1)
+                row = raw[tab + 1..raw.len()].clone()
+            }
+            let reason = validate_row(row)
+            if reason == "" {
+                out.push("ROW ${n} OK\n")
+            } else {
+                out.push("ROW ${n} BAD ${reason}\n")
+                bad = bad + 1
+            }
+        }
+        i = i + 1
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str() ?? ""
+        let out = run_shard(input)
+        std.sys.Stdio.write_out(out)?
+        if out.contains(" BAD ") { 1 } else { 0 }
+    }
+}
+
+test "a clean row passes" {
+    assert validate_row("alpha,https://example.com/a,verified") == ""
+    assert validate_row("beta,https://example.com/b,pending") == ""
+    assert validate_row("gamma,https://example.com/c,flagged") == ""
+}
+
+test "each failure has its reason" {
+    assert validate_row("onlyone") == "fields"
+    assert validate_row("a,b,c,d") == "fields"
+    assert validate_row(",https://example.com,verified") == "empty_name"
+    assert validate_row("a,http://example.com,verified") == "scheme"
+    assert validate_row("a,https://exa mple.com,verified") == "space_in_url"
+    assert validate_row("a,https://example.com,unknown") == "status"
+}
+
+test "shard echoes host line numbers and counts verdicts" {
+    let out = run_shard("7\talpha,https://example.com,verified\n9\tbeta,http://nope,verified\n")
+    assert out.contains("ROW 7 OK")
+    assert out.contains("ROW 9 BAD scheme")
+}

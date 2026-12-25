@@ -1,11 +1,31 @@
+<p align="center"><img src="assets/logo.png" alt="Bloodworms" width="280"></p>
+
 # Bloodworms
 
-**Status:** PROPOSED — named and mapped
-**Capabilities:** to be declared when designed
+**Status:** ✅ CAST — built and verified 2026-12-25
+**Capabilities:** every worm is `std.sys.Stdio` only — the compiler guarantees a worm cannot read files, wander off, or phone home. It can only chew what it is fed and report back.
 
-Spawn many tiny jailed checker processes off a host tool; they crawl a dataset, nibble at rows, and feed results back to the host. First imagined work: validating link/registry rows at native speed under a Python orchestrator.
+Many tiny jailed checkers, one host. The **worm** (the Blood binary) validates registry rows. The **host** (`bloodworms.py`) spawns a swarm of worms, shards the rows between them, aggregates their verdicts, and adds the cross-row check no single worm can see — duplicate names. Worms nibble; the host thinks.
 
-This repo is a chapter laid in the book — the spell is named, mapped, and waiting here for its casting. The full book lives in [blood-grimoire/grimoire](https://github.com/blood-grimoire/grimoire/blob/main/GRIMOIRE.md).
+## Rows
+
+```
+name,url,status      status in {verified, pending, flagged}
+```
+
+Verdicts: `ROW <n> OK` or `ROW <n> BAD <reason>` — reasons: `fields`, `empty_name`, `scheme`, `space_in_url`, `status`. Host lines carry their global line number, so shards never lose track of the book.
+
+## Use
+
+- `bloodworms.py feed <file> [--worms N]` — spawn the swarm, print the report (`ROWS t OK o BAD b DUPES d`), exit 1 on any bad row or dupe
+- `bloodworms.py verify <file>` — the host re-validates every row itself; both implementations must agree per-row
+
+## Receipts (2026-12-25)
+
+- `blood check` ok · `blood lint` 0 findings · `blood test` **3/3**
+- Worm binary: 164K native ELF
+- Demo registry (planted http scheme, unknown status, broken row, one duplicate name): **ROWS 8 OK 5 BAD 3 DUPES 1**, exit 1
+- Swarm run: **2,000 rows across 8 worms in 0.07s**, all OK; host cross-check **AGREEs on all 2,000 rows**
 
 ## The law
 
