@@ -1,0 +1,27 @@
+name: bloodworms
+version: 0.1.0
+status: cast
+purpose: Validate registry rows — many tiny jailed checkers (worms) under one host that shards rows, aggregates verdicts, and catches duplicate names.
+capabilities:
+  - std.sys.Stdio
+prohibited:
+  - network
+  - filesystem
+  - environment
+  - signing
+  - transaction_submission
+deterministic: true
+inputs:
+  stdin: registry rows, one per line — name,url,status with status in {verified, pending, flagged}
+outputs:
+  stdout: per-row verdicts (ROW <n> OK, or ROW <n> BAD <reason>) from the worms; the host adds ROW <n> DUPE lines and the summary ROWS <t> OK <o> BAD <b> DUPES <d>
+  exit_code: 0 when every row is OK and no dupes, 1 otherwise
+limits:
+  input_bytes: 1048576
+  execution_ms: 1000
+verification:
+  unit_tests: { required: true, result: "pass, 3 of 3" }
+  negative_tests: { required: true, result: "pass, bad rows earn named reasons (fields, empty_name, scheme, space_in_url, status) and exit 1" }
+  property_tests: { required: true, result: "pass, the 2,000-row swarm run at the cast matched the host cross-check on every row" }
+  independent_implementation: { required: true, result: "pass, the Python host bloodworms.py verify re-validates every row itself and agrees per-row" }
+  independent_review: { required: true, result: pending }

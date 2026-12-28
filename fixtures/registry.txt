@@ -1,0 +1,5 @@
+alpha,https://example.com,verified
+beta,http://example.com,pending
+gamma,https://example.com,unknown
+alpha,https://example.com,verified
+delta,https://example.com,flagged
